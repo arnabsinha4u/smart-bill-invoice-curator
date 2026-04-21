@@ -104,13 +104,16 @@ function getRouteLabel(pathname: string) {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { session, source, workspaceLocked } = useInvoiceApp();
+  const { session, sessionReady, source, workspaceLocked } = useInvoiceApp();
   const routeLabel = getRouteLabel(pathname);
   const dataStatus = source === "database" ? "Private schema live" : "Demo dataset";
+  const activeIdentity = session.displayName || session.email || session.username;
   const accessStatus = workspaceLocked
     ? "Secure actions locked"
+    : !sessionReady
+      ? "Checking access"
     : session.authenticated
-      ? `Signed in${session.username ? ` as ${session.username}` : ""}`
+      ? `Signed in${activeIdentity ? ` as ${activeIdentity}` : ""}`
       : session.configured
         ? "Access available"
         : "Open workspace";

@@ -1,4 +1,6 @@
 export type InvoiceStatus = "Verified" | "Pending Review" | "Draft" | "Flagged";
+export type AuthMode = "auth0" | "legacy";
+export type SessionProvider = AuthMode;
 export type InvoiceCategory =
   | "Software"
   | "Utilities"
@@ -76,4 +78,18 @@ export interface InvoiceApiResponse {
 
 export interface ExtractionApiResponse {
   draft: DraftExtraction;
+}
+
+export interface SessionState {
+  authenticated: boolean;
+  configured: boolean;
+  protection: {
+    database: boolean;
+    extraction: boolean;
+  };
+  provider: SessionProvider;
+  subject?: string;
+  displayName?: string;
+  email?: string;
+  username?: string;
 }

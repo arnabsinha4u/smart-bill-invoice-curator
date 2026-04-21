@@ -63,9 +63,9 @@ export default function PrivacyPage() {
       <div className="split-grid">
         <SectionCard title="Session handling" eyebrow="Access control">
           <ul className="tips-list">
-            <li>When enabled, workspace access uses same-site, HTTP-only, HMAC-signed session cookies.</li>
-            <li>Session tokens expire after 12 hours and can be revoked by signing out.</li>
-            <li>Set a 32+ character `APP_SESSION_SECRET` and rotate it if you suspect compromise.</li>
+            <li>Workspace access uses Auth0 Universal Login in Auth0 mode, with the legacy shared-secret cookie flow kept only for local fallback.</li>
+            <li>Protected API routes still enforce same-origin checks, request validation, and rate limits after authentication.</li>
+            <li>Keep `AUTH0_SECRET` strong, rotate tenant credentials when needed, and remove legacy `APP_*` secrets from production.</li>
           </ul>
         </SectionCard>
 

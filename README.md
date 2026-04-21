@@ -35,7 +35,8 @@ All monetary values are handled and displayed in EUR.
 ### Persistence behavior
 - Without a database URL: the app runs in demo mode using seeded mock data plus client-local updates.
 - With `DATABASE_URL`: `/api/invoices` reads and writes to Postgres tables defined in [supabase/schema.sql](./supabase/schema.sql).
-- With `APP_USERNAME`, `APP_PASSWORD_HASH`, and `APP_SESSION_SECRET`: secure database and extraction actions require an application session before use.
+- With `AUTH_MODE=auth0` plus Auth0 tenant credentials: secure database and extraction actions require an Auth0-backed session before use.
+- With `AUTH_MODE=legacy`: the older `APP_USERNAME`, `APP_PASSWORD_HASH`, and `APP_SESSION_SECRET` flow remains available as a local fallback.
 
 ### Database security model
 - Base tables live in the private `smart_bill_invoice_curator` schema instead of `public`.
@@ -43,7 +44,7 @@ All monetary values are handled and displayed in EUR.
 - The schema bootstrap creates a reusable `smart_bill_invoice_curator_app` database role for least-privilege server access, while also granting the bootstrap executor access for local setup.
 - The Next.js server reads and writes through [lib/database.ts](./lib/database.ts) and [lib/invoice-store.ts](./lib/invoice-store.ts) using a server-only Postgres connection string.
 - Invoice IDs and line-item IDs are normalized to UUIDs before persistence so the database can enforce UUID primary keys consistently.
-- `/api/invoices` and `/api/extract` now enforce same-origin checks, request-size limits, in-memory rate limiting, and optional app-level session checks when live services are enabled.
+- `/api/invoices` and `/api/extract` now enforce same-origin checks, request-size limits, in-memory rate limiting, and optional provider-backed session checks when live services are enabled.
 
 ### SEO and public-site posture
 - Canonical URLs, Open Graph metadata, Twitter cards, robots, sitemap, manifest, and generated social preview images are included.
@@ -150,6 +151,13 @@ pnpm install
 Copy [.env.example](./.env.example) to `.env.local` and fill in the values you want to use:
 
 ```bash
+AUTH_MODE=legacy
+AUTH0_SECRET=
+APP_BASE_URL=http://localhost:3000
+AUTH0_DOMAIN=
+AUTH0_CLIENT_ID=
+AUTH0_CLIENT_SECRET=
+AUTH0_SCOPE=openid profile email
 GROQ_API_KEY=
 GROQ_VISION_MODEL=meta-llama/llama-4-scout-17b-16e-instruct
 GROQ_TEXT_MODEL=openai/gpt-oss-20b
@@ -161,8 +169,9 @@ APP_SESSION_SECRET=
 ```
 
 Set `SITE_URL` to the exact origin you are running or deploying. If you verify the production build on `http://localhost:3001`, use that origin so sitemap and canonical URLs match the audit target.
+Set `APP_BASE_URL` to the same origin when using Auth0 mode.
 
-If you want app-level protection, generate the password hash with:
+If you want the legacy local protection mode, generate the password hash with:
 
 ```bash
 node scripts/generate-password-hash.mjs your-password
@@ -198,6 +207,7 @@ pnpm build
 - Bills and archive read from the same provider-backed dataset.
 - Server persistence uses direct SQL against the private `smart_bill_invoice_curator` schema rather than browser-facing PostgREST tables.
 - Session state also lives in the provider so the shell, login page, and protected actions stay in sync.
+- Auth0 is the primary production login provider; the credential-post flow remains only for `AUTH_MODE=legacy`.
 
 ### UI direction
 The visual system now follows a pale-blue finance interface rather than a generic utility shell:
@@ -219,7 +229,7 @@ No custom server is required.
 ## Current limitations
 
 - Scanned PDFs without embedded text fall back to demo extraction instead of full OCR.
-- Authentication is an app-level shared secret, not a multi-user identity system with roles per person.
+- Basic SSO is implemented, but there is still no RBAC or per-invoice authorization model.
 - Rate limiting is in-memory and should be replaced with a durable shared store before high-traffic deployment.
 - Document files are not permanently stored before or after review.
 

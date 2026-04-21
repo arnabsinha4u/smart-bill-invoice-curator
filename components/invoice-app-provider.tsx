@@ -12,22 +12,12 @@ import {
 import { normalizeDraftExtraction, normalizeInvoiceRecord } from "@/lib/line-items";
 import { mockInvoices } from "@/lib/mock-data";
 import { ensurePersistableInvoiceRecord } from "@/lib/persistable-invoice";
-import { DraftExtraction, InvoiceRecord } from "@/lib/types";
+import { DraftExtraction, InvoiceRecord, SessionState } from "@/lib/types";
 
 const INVOICE_STORAGE_KEY = "billcurator:invoices";
 const DRAFT_STORAGE_KEY = "billcurator:draft";
 
 type SaveMode = "draft" | "archive";
-
-interface SessionState {
-  authenticated: boolean;
-  configured: boolean;
-  protection: {
-    database: boolean;
-    extraction: boolean;
-  };
-  username?: string;
-}
 
 interface InvoiceAppContextValue {
   invoices: InvoiceRecord[];
@@ -35,6 +25,7 @@ interface InvoiceAppContextValue {
   hydrated: boolean;
   source: "mock" | "database";
   session: SessionState;
+  sessionReady: boolean;
   workspaceLocked: boolean;
   setDraft: (draft: DraftExtraction | null) => void;
   saveDraftAsInvoice: (draft: DraftExtraction, mode: SaveMode) => Promise<InvoiceRecord>;
@@ -128,9 +119,11 @@ export function InvoiceAppProvider({ children }: { children: ReactNode }) {
   const [draft, setDraftState] = useState<DraftExtraction | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [source, setSource] = useState<"mock" | "database">("mock");
+  const [sessionReady, setSessionReady] = useState(false);
   const [session, setSession] = useState<SessionState>({
     authenticated: false,
     configured: false,
+    provider: "legacy",
     protection: {
       database: false,
       extraction: false,
@@ -184,6 +177,7 @@ export function InvoiceAppProvider({ children }: { children: ReactNode }) {
   const refreshSession = async () => {
     const nextSession = await loadSessionState();
     setSession(nextSession);
+    setSessionReady(true);
     return nextSession;
   };
 
@@ -203,6 +197,7 @@ export function InvoiceAppProvider({ children }: { children: ReactNode }) {
       })
       .catch(() => {
         setSource("mock");
+        setSessionReady(true);
       });
   }, [hydrated]);
 
@@ -283,6 +278,10 @@ export function InvoiceAppProvider({ children }: { children: ReactNode }) {
   };
 
   const signIn = async (credentials: { username: string; password: string }) => {
+    if (session.provider !== "legacy") {
+      throw new Error("Use /auth/login when Auth0 mode is enabled.");
+    }
+
     const response = await fetch("/api/session", {
       method: "POST",
       headers: {
@@ -302,6 +301,10 @@ export function InvoiceAppProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = async () => {
+    if (session.provider !== "legacy") {
+      throw new Error("Use /auth/logout when Auth0 mode is enabled.");
+    }
+
     const response = await fetch("/api/session", {
       method: "DELETE",
     });
@@ -325,6 +328,7 @@ export function InvoiceAppProvider({ children }: { children: ReactNode }) {
         hydrated,
         source,
         session,
+        sessionReady,
         workspaceLocked:
           (session.protection.database || session.protection.extraction) &&
           (!session.configured || !session.authenticated),

@@ -39,7 +39,7 @@ export default function HomePage() {
           <p className="page-header__description landing-hero__body">
             Smart Bill Invoice Curator pairs mobile capture, AI-assisted extraction, review, and archive-ready persistence with a
             private Postgres schema. The public pages remain indexable for trust and discovery while operational routes stay out of
-            crawler scope and behind app-level controls when secure services are enabled.
+            crawler scope and behind provider-based workspace controls when secure services are enabled.
           </p>
           <div className="cluster">
             <Link href="/dashboard" className="button button--primary">
@@ -175,7 +175,7 @@ export default function HomePage() {
             </p>
             <ul className="tips-list">
               <li>Uploads run through bounded request validation and rate limiting.</li>
-              <li>Session cookies are same-site, HTTP-only, and HMAC-signed.</li>
+              <li>Auth0 is the primary login provider, with the old signed-cookie flow retained only for local fallback.</li>
               <li>Robots disallow operational routes while trust pages stay crawlable.</li>
             </ul>
           </div>

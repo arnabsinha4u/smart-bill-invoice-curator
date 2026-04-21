@@ -1,27 +1,23 @@
 import { cookies } from "next/headers";
 
-import { APP_SESSION_COOKIE, createSessionToken, getCookieValue, getWorkspaceProtection, isAppAuthConfigured, verifySessionToken } from "@/lib/app-auth";
+import {
+  APP_SESSION_COOKIE,
+  createSessionToken,
+  getAuthMode,
+  getLegacySessionCookieConfig,
+  getSessionState,
+  getWorkspaceProtection,
+  isLegacyAuthConfigured,
+} from "@/lib/app-auth";
 import { assertSameOrigin, enforceRateLimit, getClientAddress, handleRouteError, HttpError, jsonNoStore, readJsonBody } from "@/lib/http";
 import { verifyPassword } from "@/lib/password";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function getSessionStatus(token: string | null) {
-  return verifySessionToken(token);
-}
-
 export async function GET(request: Request) {
   try {
-    const token = getCookieValue(request.headers.get("cookie"), APP_SESSION_COOKIE);
-    const session = await getSessionStatus(token);
-
-    return jsonNoStore({
-      configured: isAppAuthConfigured(),
-      authenticated: Boolean(session),
-      username: session?.usr,
-      protection: getWorkspaceProtection(),
-    });
+    return jsonNoStore(await getSessionState(request));
   } catch (error) {
     return handleRouteError(error);
   }
@@ -36,10 +32,14 @@ export async function POST(request: Request) {
       windowMs: 10 * 60_000,
     });
 
-    if (!isAppAuthConfigured()) {
+    if (getAuthMode() !== "legacy") {
+      throw new HttpError(405, "Use /auth/login when Auth0 mode is enabled.", "auth_mode_forbidden");
+    }
+
+    if (!isLegacyAuthConfigured()) {
       throw new HttpError(
         503,
-        "Application authentication is not configured. Set APP_USERNAME, APP_PASSWORD_HASH, and a 32+ character APP_SESSION_SECRET.",
+        "Legacy authentication is not configured. Set APP_USERNAME, APP_PASSWORD_HASH, and a 32+ character APP_SESSION_SECRET.",
         "auth_not_configured"
       );
     }
@@ -63,17 +63,15 @@ export async function POST(request: Request) {
     }
 
     const cookieStore = await cookies();
-    cookieStore.set(APP_SESSION_COOKIE, token, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-      maxAge: 60 * 60 * 12,
-    });
+    cookieStore.set(APP_SESSION_COOKIE, token, getLegacySessionCookieConfig());
 
     return jsonNoStore({
       configured: true,
       authenticated: true,
+      provider: "legacy",
+      subject: username,
+      displayName: username,
+      email: undefined,
       username,
       protection: getWorkspaceProtection(),
     });
@@ -91,6 +89,10 @@ export async function DELETE(request: Request) {
       windowMs: 10 * 60_000,
     });
 
+    if (getAuthMode() !== "legacy") {
+      throw new HttpError(405, "Use /auth/logout when Auth0 mode is enabled.", "auth_mode_forbidden");
+    }
+
     const cookieStore = await cookies();
     cookieStore.set(APP_SESSION_COOKIE, "", {
       httpOnly: true,
@@ -101,8 +103,9 @@ export async function DELETE(request: Request) {
     });
 
     return jsonNoStore({
-      configured: isAppAuthConfigured(),
+      configured: isLegacyAuthConfigured(),
       authenticated: false,
+      provider: "legacy",
       protection: getWorkspaceProtection(),
     });
   } catch (error) {

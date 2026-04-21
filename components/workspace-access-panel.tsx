@@ -13,7 +13,7 @@ export function WorkspaceAccessPanel({
   compact?: boolean;
 }) {
   const pathname = usePathname();
-  const { session, signIn, signOut } = useInvoiceApp();
+  const { session, sessionReady, signIn, signOut } = useInvoiceApp();
   const [username, setUsername] = useState(session.username || "");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -27,6 +27,8 @@ export function WorkspaceAccessPanel({
   ].filter(Boolean) as string[];
   const surfaceSummary = secureSurfaces.length > 0 ? secureSurfaces.join(" and ") : "demo mode";
   const actionHref = pathname === "/login" ? "/dashboard" : "/login";
+  const auth0Mode = session.provider === "auth0";
+  const activeIdentity = session.displayName || session.email || session.username || "Authorized operator";
 
   const handleSignIn = () => {
     setError(null);
@@ -56,6 +58,23 @@ export function WorkspaceAccessPanel({
     handleSignIn();
   };
 
+  if (!sessionReady) {
+    return (
+      <section className={compact ? "access-panel access-panel--compact" : "access-panel"}>
+        <div className="stacked-header">
+          <div>
+            <p className="section-card__eyebrow">Workspace access</p>
+            <h2>{compact ? "Checking access posture" : "Resolving active authentication mode"}</h2>
+          </div>
+          <StatusPill status="Loading" subtle />
+        </div>
+        <p className="soft-note">
+          The workspace is loading its access controls and protected-service posture.
+        </p>
+      </section>
+    );
+  }
+
   if (!session.configured) {
     return (
       <section className={compact ? "access-panel access-panel--compact" : "access-panel"}>
@@ -71,13 +90,21 @@ export function WorkspaceAccessPanel({
         </div>
         <p className="soft-note">
           {databaseProtected || extractionProtected
-            ? "Protected features are enabled, but APP_USERNAME, APP_PASSWORD_HASH, and a 32+ character APP_SESSION_SECRET are still missing."
+            ? auth0Mode
+              ? "Protected features are enabled, but AUTH0_SECRET, APP_BASE_URL, AUTH0_DOMAIN, AUTH0_CLIENT_ID, and AUTH0_CLIENT_SECRET are still missing."
+              : "Protected features are enabled, but APP_USERNAME, APP_PASSWORD_HASH, and a 32+ character APP_SESSION_SECRET are still missing."
             : "Application-level sign-in is optional until you enable live extraction or the private database connection."}
         </p>
         {!compact ? (
           <p className="soft-note">
-            Generate a password hash with <code>node scripts/generate-password-hash.mjs &lt;password&gt;</code> and add the credentials to
-            <code> .env.local</code>.
+            {auth0Mode ? (
+              <>Configure Auth0 for this origin and add the tenant credentials to <code>.env.local</code>.</>
+            ) : (
+              <>
+                Generate a password hash with <code>node scripts/generate-password-hash.mjs &lt;password&gt;</code> and add the credentials to
+                <code> .env.local</code>.
+              </>
+            )}
           </p>
         ) : null}
       </section>
@@ -95,12 +122,18 @@ export function WorkspaceAccessPanel({
           <StatusPill status="Session active" subtle />
         </div>
         <p className="soft-note">
-          {session.username || "Authorized operator"} can use {surfaceSummary}.
+          {activeIdentity} can use {surfaceSummary}.
         </p>
         <div className="cluster">
-          <button type="button" className="button button--ghost" onClick={handleSignOut} disabled={isPending}>
-            {isPending ? "Signing out..." : "Sign out"}
-          </button>
+          {auth0Mode ? (
+            <a href="/auth/logout" className="button button--ghost">
+              Sign out
+            </a>
+          ) : (
+            <button type="button" className="button button--ghost" onClick={handleSignOut} disabled={isPending}>
+              {isPending ? "Signing out..." : "Sign out"}
+            </button>
+          )}
           <Link href={actionHref} className="button button--quiet">
             {pathname === "/login" ? "Go to dashboard" : "Open access page"}
           </Link>
@@ -120,39 +153,52 @@ export function WorkspaceAccessPanel({
         <StatusPill status="Protected" subtle />
       </div>
       <p className="soft-note">
-        Sign in to use {surfaceSummary}. Session cookies stay same-site, HTTP-only, and expire after 12 hours.
+        {auth0Mode
+          ? `Continue with Auth0 to use ${surfaceSummary}.`
+          : `Sign in to use ${surfaceSummary}. Session cookies stay same-site, HTTP-only, and expire after 12 hours.`}
       </p>
-      <form className="page-stack" onSubmit={handleSubmit}>
-        <div className="field-grid field-grid--single">
-          <div className="field">
-            <label htmlFor={compact ? "workspace-username-compact" : "workspace-username"}>Username</label>
-            <input
-              id={compact ? "workspace-username-compact" : "workspace-username"}
-              autoComplete="username"
-              value={username}
-              onChange={(event) => setUsername(event.target.value)}
-            />
-          </div>
-          <div className="field">
-            <label htmlFor={compact ? "workspace-password-compact" : "workspace-password"}>Password</label>
-            <input
-              id={compact ? "workspace-password-compact" : "workspace-password"}
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-            />
-          </div>
-        </div>
+      {auth0Mode ? (
         <div className="cluster">
-          <button type="submit" className="button button--primary" disabled={isPending}>
-            {isPending ? "Signing in..." : "Unlock workspace"}
-          </button>
+          <a href="/auth/login" className="button button--primary">
+            Continue with Auth0
+          </a>
           <Link href={actionHref} className="button button--quiet">
             {pathname === "/login" ? "Back to dashboard" : "Open access page"}
           </Link>
         </div>
-      </form>
+      ) : (
+        <form className="page-stack" onSubmit={handleSubmit}>
+          <div className="field-grid field-grid--single">
+            <div className="field">
+              <label htmlFor={compact ? "workspace-username-compact" : "workspace-username"}>Username</label>
+              <input
+                id={compact ? "workspace-username-compact" : "workspace-username"}
+                autoComplete="username"
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor={compact ? "workspace-password-compact" : "workspace-password"}>Password</label>
+              <input
+                id={compact ? "workspace-password-compact" : "workspace-password"}
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+            </div>
+          </div>
+          <div className="cluster">
+            <button type="submit" className="button button--primary" disabled={isPending}>
+              {isPending ? "Signing in..." : "Unlock workspace"}
+            </button>
+            <Link href={actionHref} className="button button--quiet">
+              {pathname === "/login" ? "Back to dashboard" : "Open access page"}
+            </Link>
+          </div>
+        </form>
+      )}
       {error ? <p className="soft-note soft-note--danger">{error}</p> : null}
     </section>
   );
